@@ -1,0 +1,403 @@
+Tomcat installation as a binary
+Yes. 👍 Since you are using Git Bash, the best practice is:
+
+AWS EC2 Ubuntu instance → connect using Git Bash → install Java → install Tomcat → configure service → access Tomcat in browser.
+
+Important: Git Bash is only your terminal used to connect to the EC2 server. Once you SSH into Ubuntu, the commands such as apt, systemctl, useradd, etc. will work because they are running on Linux.
+
+I'll give you the complete process in the same order as your screenshot.
+
+Part 1 — Create EC2 Instance
+Step 1: Open AWS
+
+Go to AWS Console → EC2 → Launch instance.
+
+Step 2: Give a name
+
+For example:
+
+Tomcat-Practice
+Step 3: Select AMI
+
+Choose:
+
+Ubuntu Server 22.04 LTS
+
+I recommend Ubuntu 22.04 for this practice so the commands are predictable.
+
+Step 4: Instance type
+
+For practice, choose an eligible small instance such as:
+
+t2.micro
+
+or the free-tier option shown by your account.
+
+Step 5: Key pair
+
+Create/select a key pair.
+
+For example:
+
+tomcat-key
+
+Download the .pem file.
+
+Keep this file safe.
+
+Part 2 — Configure Security Group
+
+You need two inbound rules.
+
+Rule 1 — SSH
+Type: SSH
+Port: 22
+Source: My IP
+Rule 2 — Tomcat
+Type: Custom TCP
+Port: 8080
+Source: 0.0.0.0/0
+
+For a practice server, this is okay, but don't leave port 8080 publicly open on a production server.
+
+Then click:
+
+Launch instance
+
+Part 3 — Connect Using Git Bash
+
+Once the instance is running, copy its Public IPv4 address.
+
+For example:
+
+13.201.100.50
+
+Open Git Bash.
+
+Go to the location where your .pem file is stored.
+
+Example:
+
+cd ~/Downloads
+
+Check:
+
+ls
+
+You should see:
+
+tomcat-key.pem
+Part 4 — Give Permission to Key
+
+Run:
+
+chmod 400 tomcat-key.pem
+
+This protects your private key.
+
+Part 5 — SSH Into EC2
+
+For Ubuntu EC2:
+
+ssh -i tomcat-key.pem ubuntu@YOUR_PUBLIC_IP
+
+Example:
+
+ssh -i tomcat-key.pem ubuntu@13.201.100.50
+
+The first time, you may get:
+
+Are you sure you want to continue connecting (yes/no/[fingerprint])?
+
+Type:
+
+yes
+
+If successful, you'll see something similar to:
+
+ubuntu@ip-172-31-xx-xx:~$
+
+🎉 Now you are inside your Linux EC2 server.
+
+From this point, your screenshot commands can be used.
+
+Part 6 — Update Ubuntu
+Step 6
+sudo apt-get update
+
+Wait until it finishes.
+
+Part 7 — Install Java
+Step 7
+
+For the Tomcat version in your screenshot, install Java 11:
+
+sudo apt-get install -y openjdk-11-jdk
+
+Check:
+
+java -version
+
+You should see Java 11.
+
+Part 8 — Create Tomcat User and Group
+Step 8
+
+Create group:
+
+sudo groupadd tomcat
+Step 9
+
+Create user:
+
+sudo useradd -s /bin/false -g tomcat -d /opt/tomcat tomcat
+
+Now we have:
+
+Group → tomcat
+User  → tomcat
+
+This is better than running Tomcat as root.
+
+Part 9 — Download Tomcat
+Step 10
+
+Go to /tmp:
+
+cd /tmp
+
+For your screenshot's Tomcat 8.5.54:
+
+wget https://archive.apache.org/dist/tomcat/tomcat-8/v8.5.54/bin/apache-tomcat-8.5.54.tar.gz
+
+Check:
+
+ls
+
+You should see:
+
+apache-tomcat-8.5.54.tar.gz
+Part 10 — Create Tomcat Directory
+Step 11
+sudo mkdir -p /opt/tomcat
+Part 11 — Extract Tomcat
+Step 12
+sudo tar -xzf apache-tomcat-8.5.54.tar.gz -C /opt/tomcat --strip-components=1
+
+Now check:
+
+ls /opt/tomcat
+
+You should see:
+
+bin
+conf
+lib
+logs
+temp
+webapps
+work
+
+This is your Tomcat installation.
+
+Part 12 — Set Ownership
+Step 13
+sudo chown -R tomcat:tomcat /opt/tomcat
+
+This means:
+
+Owner → tomcat
+Group → tomcat
+Part 13 — Set Permissions
+Step 14
+sudo chmod -R u+x /opt/tomcat/bin
+Part 14 — Test Tomcat Manually
+
+Before creating the systemd service, let's make sure Tomcat itself works.
+
+Step 15
+cd /opt/tomcat
+
+Start Tomcat:
+
+sudo -u tomcat ./bin/startup.sh
+
+You should get something similar to:
+
+Tomcat started.
+
+Check:
+
+ps -ef | grep tomcat
+
+You should see a Tomcat process.
+
+Part 15 — Test in Browser
+
+Go to your computer's browser.
+
+Enter:
+
+http://YOUR_PUBLIC_IP:8080
+
+For example:
+
+http://13.201.100.50:8080
+
+You should see the:
+
+🎉 Apache Tomcat Welcome Page
+
+If this works, your Tomcat installation is successful.
+
+Part 16 — Stop Manual Tomcat
+
+Go back to Git Bash/SSH terminal:
+
+sudo -u tomcat /opt/tomcat/bin/shutdown.sh
+Part 17 — Create systemd Service
+
+Now we'll make Tomcat behave like a proper Linux service.
+
+Step 16
+
+Create the service:
+
+sudo vi /etc/systemd/system/tomcat.service
+
+Press:
+
+i
+
+to enter insert mode.
+
+Paste:
+
+[Unit]
+Description=Apache Tomcat Web Application Container
+After=network.target
+
+[Service]
+Type=forking
+
+Environment=JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+Environment=CATALINA_PID=/opt/tomcat/temp/tomcat.pid
+Environment=CATALINA_HOME=/opt/tomcat
+Environment=CATALINA_BASE=/opt/tomcat
+
+ExecStart=/opt/tomcat/bin/startup.sh
+ExecStop=/opt/tomcat/bin/shutdown.sh
+
+User=tomcat
+Group=tomcat
+
+RestartSec=10
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+
+Save it:
+
+Press:
+
+ESC
+
+Then:
+
+:wq
+
+Then press Enter.
+
+Part 18 — Reload systemd
+Step 17
+sudo systemctl daemon-reload
+Part 19 — Start Tomcat Service
+Step 18
+sudo systemctl start tomcat
+Part 20 — Check Tomcat
+Step 19
+sudo systemctl status tomcat
+
+You want:
+
+Active: active (running)
+
+If you see that:
+
+✅ Tomcat is running as a service.
+
+Part 21 — Enable Tomcat
+Step 20
+sudo systemctl enable tomcat
+
+This means Tomcat will automatically start when the server restarts.
+
+Part 22 — Final Test
+
+Open:
+
+http://YOUR_PUBLIC_IP:8080
+
+Example:
+
+http://13.201.100.50:8080
+
+You should get the Tomcat page.
+
+🧠 Remember the Complete Flow
+
+For your interview and practice, remember:
+
+1. Create EC2
+       ↓
+2. Security Group
+       ↓
+3. SSH using Git Bash
+       ↓
+4. Update Ubuntu
+       ↓
+5. Install Java
+       ↓
+6. Create Tomcat user/group
+       ↓
+7. Download Tomcat
+       ↓
+8. Extract Tomcat
+       ↓
+9. Set ownership/permissions
+       ↓
+10. Test Tomcat
+       ↓
+11. Create systemd service
+       ↓
+12. daemon-reload
+       ↓
+13. Start Tomcat
+       ↓
+14. Enable Tomcat
+       ↓
+15. Access :8080
+The important commands to remember
+sudo apt-get update
+sudo apt-get install -y openjdk-11-jdk
+
+sudo groupadd tomcat
+sudo useradd -s /bin/false -g tomcat -d /opt/tomcat tomcat
+
+cd /tmp
+wget https://archive.apache.org/dist/tomcat/tomcat-8/v8.5.54/bin/apache-tomcat-8.5.54.tar.gz
+
+sudo mkdir -p /opt/tomcat
+sudo tar -xzf apache-tomcat-8.5.54.tar.gz -C /opt/tomcat --strip-components=1
+
+sudo chown -R tomcat:tomcat /opt/tomcat
+
+sudo systemctl daemon-reload
+sudo systemctl start tomcat
+sudo systemctl enable tomcat
+sudo systemctl status tomcat
+
+One important point: you do not need to run apt, systemctl, useradd, etc. directly in Git Bash on Windows. You use Git Bash to SSH into the Ubuntu EC2 instance, and then run them there.
+
+If you want to practice interactively, start with Step 1: create the EC2 instance, and I can walk you through each AWS screen and command in order.
